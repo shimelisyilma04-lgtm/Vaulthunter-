@@ -29,7 +29,7 @@ The first releases do not create, sign, or broadcast transactions. RPC reads and
 
 1. Verify Base chain ID and Morpho Blue singleton/contract addresses from official sources.
 2. Discover listed markets and retain market parameters (loan token, collateral token, oracle, IRM, LLTV).
-3. Establish a candidate-borrower discovery path that works without a paid dependency. Compare bounded on-chain event indexing with publicly accessible Morpho endpoints; if complete discovery requires an API key or paid indexer, record that as a blocker rather than silently relying on it.
+3. Establish a candidate-borrower discovery path that works without a paid dependency. The public Read API exposes market configuration and per-user positions, but its per-market all-position health endpoint is enterprise/private. Use bounded on-chain event indexing for borrower discovery; record incomplete historical coverage until the indexer catches up.
 4. Track candidates and market events with block number/hash and timestamps.
 5. Re-read position, market state, oracle and loan-token liquidity at one pinned block.
 6. Detect reorgs and reject stale or mixed-block evidence.
@@ -113,7 +113,7 @@ If the data or economics gates fail, stop or change the market hypothesis before
 - [x] Isolated branch created from VaultHunter main.
 - [x] Existing VaultHunter main left unchanged.
 - [x] Initial strategy and safety gates documented.
-- [ ] Confirm official Base contract addresses and current API access requirements.
-- [ ] Implement read-only Base RPC client and market discovery.
+- [x] Confirm Base chain ID (8453), canonical Morpho Blue singleton (0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb), and public-vs-private API boundary.
+- [x] Add Base Morpho market-row validation, public market pagination, and borrower-event decoding primitives (not yet run in CI).
 - [ ] Implement bounded candidate discovery and persistence.
 - [ ] Add tests and run typecheck/build.
