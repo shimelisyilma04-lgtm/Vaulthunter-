@@ -62,7 +62,8 @@ export function evaluateTradeEconomics(input: TradeEconomicsInput): TradeEconomi
   const reasons: string[] = [];
   const swap = input.swap;
   const quoteValid =
-    swap.amountIn > 0n &&
+    input.collateralAmount > 0n &&
+    swap.amountIn === input.collateralAmount &&
     swap.quotedAmountOut > 0n &&
     swap.minimumAmountOut > 0n &&
     swap.minimumAmountOut <= swap.quotedAmountOut &&
@@ -70,9 +71,12 @@ export function evaluateTradeEconomics(input: TradeEconomicsInput): TradeEconomi
     swap.quoteBlock === swap.observedBlock &&
     swap.quoteAgeBlocks >= 0 &&
     swap.quoteAgeBlocks <= swap.maxQuoteAgeBlocks &&
+    swap.slippageBps >= 0 &&
     swap.slippageBps <= input.maximumSlippageBps &&
+    swap.priceImpactBps >= 0 &&
     swap.priceImpactBps <= input.maximumPriceImpactBps;
 
+  if (swap.amountIn !== input.collateralAmount) reasons.push("swap_input_does_not_match_seized_collateral");
   if (swap.quoteBlock !== swap.observedBlock) reasons.push("quote_block_mismatch");
   if (swap.quoteAgeBlocks > swap.maxQuoteAgeBlocks) reasons.push("stale_swap_quote");
   if (swap.minimumAmountOut > swap.quotedAmountOut) reasons.push("invalid_minimum_output");
@@ -80,7 +84,8 @@ export function evaluateTradeEconomics(input: TradeEconomicsInput): TradeEconomi
   if (swap.priceImpactBps > input.maximumPriceImpactBps) reasons.push("price_impact_above_limit");
   if (input.loanTokenUsdPriceWad <= 0n) reasons.push("missing_loan_token_usd_price");
   if (input.debtRepaymentAmount <= 0n) reasons.push("invalid_debt_repayment");
-  if (input.gasCostUsdWad < 0n || input.builderFeeUsdWad < 0n || input.safetyMarginUsdWad < 0n) {
+  if (input.flashLoanFeeAmount < 0n || input.gasCostUsdWad < 0n ||
+      input.builderFeeUsdWad < 0n || input.safetyMarginUsdWad < 0n) {
     reasons.push("invalid_cost_input");
   }
 
@@ -140,6 +145,10 @@ export function evaluateFiveDollarCapital(input: FiveDollarCapitalInput): FiveDo
   const reasons: string[] = [];
   if (input.ethUsdPriceWad <= 0n) throw new Error("ETH/USD price must be positive");
   if (input.gasReserveMultiplierBps < 10_000) throw new Error("Gas reserve multiplier cannot be below 1x");
+  if ([input.walletBalanceUsdWad, input.walletCapUsdWad, input.estimatedL2GasWei,
+    input.estimatedL1FeeWei, input.flashLoanPrincipalUsdWad, input.flashLoanFeeUsdWad].some((v) => v < 0n)) {
+    throw new Error("Capital and fee inputs must be non-negative");
+  }
   const gasWei = input.estimatedL2GasWei + input.estimatedL1FeeWei;
   const rawGasUsd = gasWei * input.ethUsdPriceWad / (10n ** 18n);
   const gasAndL1ReserveUsdWad = rawGasUsd * BigInt(input.gasReserveMultiplierBps) / 10_000n;
@@ -190,7 +199,8 @@ export function summarizeRepeatability(rows: readonly HistoricalOpportunity[]): 
   for (const row of rows) unique.set(row.liquidationTxHash.toLowerCase(), row);
   const all = [...unique.values()];
   const complete = all.filter((row) =>
-    row.evidenceComplete && row.callerAttributionVerified && row.gasComplete && row.swapExitVerified
+    row.chainId === BASE_CHAIN_ID && row.evidenceComplete && row.callerAttributionVerified &&
+    row.gasComplete && row.swapExitVerified
   );
   const profitable = complete.filter((row) => BigInt(row.netProfitUsdWad) > 0n);
   const days = new Set(profitable.map((row) => new Date(row.timestamp * 1000).toISOString().slice(0, 10)));
@@ -233,7 +243,7 @@ export interface CompetitionSummary {
 export function summarizeCompetition(rows: readonly CompetitionObservation[]): CompetitionSummary {
   const unique = new Map(rows.map((row) => [row.liquidationTxHash.toLowerCase(), row]));
   const all = [...unique.values()];
-  const detected = all.filter((row) => row.detectedBlock !== null && row.detectedBlock <= row.blockNumber).length;
+  const detected = all.filter((row) => row.detectedBlock !== null && row.detectedBlock < row.blockNumber).length;
   const captured = all.filter((row) => row.botTransactionHash !== null && row.botWasFirstLiquidator === true).length;
   const competed = all.filter((row) => row.competingLiquidatorCount > 0).length;
   return {
