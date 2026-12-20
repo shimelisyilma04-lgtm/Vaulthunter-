@@ -70,8 +70,8 @@ describe("Base Morpho evidence economics", () => {
     const result = evaluateFiveDollarCapital({
       walletBalanceUsdWad: 5n * USD_WAD,
       walletCapUsdWad: 5n * USD_WAD,
-      estimatedL2GasWei: 1_000_000_000_000_000n,
-      estimatedL1FeeWei: 500_000_000_000_000n,
+      estimatedL2GasWei: 100_000_000_000_000n,
+      estimatedL1FeeWei: 50_000_000_000_000n,
       ethUsdPriceWad: 3_000n * USD_WAD,
       gasReserveMultiplierBps: 15_000,
       flashLoanAvailable: true,
@@ -127,17 +127,17 @@ describe("historical repeatability and competition evidence", () => {
     expect(result.repeatabilityEstablished).toBe(false);
   });
 
-  it("separates historical competition from proof this bot can capture", () => {
+  it("does not treat same-block detection as proven pre-inclusion detection", () => {
     const result = summarizeCompetition([{
       liquidationTxHash: "0xabc",
       blockNumber: 100,
       transactionIndex: 4,
-      detectedBlock: 99,
+      detectedBlock: 100,
       botTransactionHash: null,
       botWasFirstLiquidator: null,
       competingLiquidatorCount: 2
     }]);
-    expect(result.opportunitiesDetectedBeforeInclusion).toBe(1);
+    expect(result.opportunitiesDetectedBeforeInclusion).toBe(0);
     expect(result.sameBlockCompetitionCount).toBe(1);
     expect(result.botCaptured).toBe(0);
     expect(result.executionCapabilityEstablished).toBe(false);
